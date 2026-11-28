@@ -3,16 +3,16 @@
 
 import std.io
 import std.encoding
-import std.serial
+import std.serialization
 import proto
 import rpc.def
 
-@[derive(Serialize, Deserialize), serial(rename_all = "camelCase")]
+@[derive(Serialize, Deserialize), serialization(rename_all = "camelCase")]
 type Profile = {
     user_id: i64,
-    @[serial(name = "displayName")] shown_as: String,
+    @[serialization(name = "displayName")] shown_as: String,
     email_address: String,
-    @[serial(default)] score: i32,
+    @[serialization(default)] score: i32,
 }
 
 fn main() uses io {

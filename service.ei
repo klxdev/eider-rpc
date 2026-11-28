@@ -1,7 +1,7 @@
 //! rpc/service: typed services over JSON-RPC with no hand-written decoders or encoders. A
 //! method is a function from a parameter type `P` to `Result[R, Error]`; `P` and `R` are
-//! records, enums, lists... that are `serial.Serialize` and `serial.Deserialize` (derive them
-//! with `@[derive(Serialize, Deserialize)]`; `@[serial(...)]` and `@[json(...)]` apply), so the
+//! records, enums, lists... that are `serialization.Serialize` and `serialization.Deserialize` (derive them
+//! with `@[derive(Serialize, Deserialize)]`; `@[serialization(...)]` and `@[json(...)]` apply), so the
 //! parameters are checked and converted by the same reflection that converts every other JSON
 //! value, and a bad parameter is `-32602 Invalid params` with the path of the offending member
 //! (`amount: expected a u32, ...`).
@@ -34,13 +34,13 @@
 //!
 //! Parameters: `add_json` takes a record `P`: the call's `params` as an object are `P`'s
 //! members, as an array they are `P`'s fields in order (skipped fields don't count), absent
-//! they are `{}` (fine when every field is an Option or `@[serial(default)]`). `add_value` takes any
+//! they are `{}` (fine when every field is an Option or `@[serialization(default)]`). `add_value` takes any
 //! `P` and decodes the `params` array or object itself (a `List[i64]`, an enum), and `add_none`
 //! a method without parameters.
 
 import core.sys
 import std.bytes
-import std.serial
+import std.serialization
 import json
 import http
 import rpc.jsonrpc
@@ -62,28 +62,28 @@ pub fn mount[S: Service](inout t: jsonrpc.Table, prefix: str, svc: S) {
     t = r.t
 }
 
-fn decode_failed(e: serial.Error) -> jsonrpc.Error {
-    jsonrpc.invalid_params(serial.error_text(e))
+fn decode_failed(e: serialization.Error) -> jsonrpc.Error {
+    jsonrpc.invalid_params(serialization.error_text(e))
 }
 
 /// `r` as JSON text, or why it can't be (a NaN): an internal error.
-pub fn encoded[R: serial.Serialize](r: R) -> Result[List[u8], jsonrpc.Error] {
+pub fn encoded[R: serialization.Serialize](r: R) -> Result[List[u8], jsonrpc.Error] {
     match json.to_bytes(r) {
         Ok(b) => Ok(b)
-        Err(e) => Err(jsonrpc.error_data(jsonrpc.INTERNAL_ERROR, sys.lit("Invalid result"), json.quote(serial.error_text(e))))
+        Err(e) => Err(jsonrpc.error_data(jsonrpc.INTERNAL_ERROR, sys.lit("Invalid result"), json.quote(serialization.error_text(e))))
     }
 }
 
 /// The call's parameters as a `P` (a record): an object is P's members, an array is its fields
 /// in order, no parameters are `{}`.
-pub fn params_as[P: serial.Deserialize](p: jsonrpc.Params) -> Result[P, jsonrpc.Error] {
+pub fn params_as[P: serialization.Deserialize](p: jsonrpc.Params) -> Result[P, jsonrpc.Error] {
     let mut d = p.doc.copy()
     let mut node = p.node.copy()
     if !p.present {
         node = json.new_object(inout d, List.new(), List.new())
     } else if !p.named() {
         let none: Option[P] = None
-        let names = serial.member_names(none, "json")
+        let names = serialization.member_names(none, "json")
         if (json.len(d, node) as usize) > names.len() { return Err(jsonrpc.invalid_params(sys.lit("too many parameters"))) }
         let mut keys: List[List[u8]] = List.new()
         let mut vals: List[u32] = List.new()
@@ -100,7 +100,7 @@ pub fn params_as[P: serial.Deserialize](p: jsonrpc.Params) -> Result[P, jsonrpc.
 }
 
 /// The `params` node itself as a `P` (an array or object, whatever P decodes from).
-pub fn value_as[P: serial.Deserialize](p: jsonrpc.Params) -> Result[P, jsonrpc.Error] {
+pub fn value_as[P: serialization.Deserialize](p: jsonrpc.Params) -> Result[P, jsonrpc.Error] {
     if !p.present { return Err(jsonrpc.invalid_params(sys.lit("parameters are required"))) }
     match P.deserialize(json.deserializer(p.doc, p.node)) {
         Ok(x) => Ok(x)
@@ -112,7 +112,7 @@ impl Registry {
     fn full(self, name: str) -> List[u8] { bytes.concat(self.prefix, sys.lit(name)) }
 
     /// A method whose parameters are the members (or, positionally, the fields) of record P.
-    fn add_json[P: serial.Deserialize, R: serial.Serialize](inout self, name: str, f: fn(P) -> Result[R, jsonrpc.Error]) {
+    fn add_json[P: serialization.Deserialize, R: serialization.Serialize](inout self, name: str, f: fn(P) -> Result[R, jsonrpc.Error]) {
         let full = self.full(name)
         self.t.add_bytes(full, |p: jsonrpc.Params| -> Result[List[u8], jsonrpc.Error] {
             let got: Result[P, jsonrpc.Error] = params_as(p)
@@ -123,7 +123,7 @@ impl Registry {
     }
 
     /// A method whose parameters are the array or object that P decodes from.
-    fn add_value[P: serial.Deserialize, R: serial.Serialize](inout self, name: str, f: fn(P) -> Result[R, jsonrpc.Error]) {
+    fn add_value[P: serialization.Deserialize, R: serialization.Serialize](inout self, name: str, f: fn(P) -> Result[R, jsonrpc.Error]) {
         let full = self.full(name)
         self.t.add_bytes(full, |p: jsonrpc.Params| -> Result[List[u8], jsonrpc.Error] {
             let got: Result[P, jsonrpc.Error] = value_as(p)
@@ -134,7 +134,7 @@ impl Registry {
     }
 
     /// A method without parameters.
-    fn add_none[R: serial.Serialize](inout self, name: str, f: fn() -> Result[R, jsonrpc.Error]) {
+    fn add_none[R: serialization.Serialize](inout self, name: str, f: fn() -> Result[R, jsonrpc.Error]) {
         let full = self.full(name)
         self.t.add_bytes(full, |p: jsonrpc.Params| -> Result[List[u8], jsonrpc.Error] {
             p.none()?

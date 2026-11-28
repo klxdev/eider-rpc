@@ -6,7 +6,7 @@ import core.sys
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http.h2
@@ -20,7 +20,7 @@ import rpc.tests.buildkit.google_protobuf_timestamp as ts
 
 fn say(s: String) uses io { io.errln(s.bytes()) }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn main() uses net, io, clock, threads {
     let reg = ctl.registry()
@@ -98,7 +98,7 @@ fn main() uses net, io, clock, threads {
     }
     sc.done()
     let ses = c.session(o).unwrap()
-    let z3 = ses.send(ctl.BytesMessage(serial.Bytes("tunnelled bytes".bytes()), empty()))
+    let z3 = ses.send(ctl.BytesMessage(serialization.Bytes("tunnelled bytes".bytes()), empty()))
     match ses.recv() {
         Ok(Some(m)) => { say(sys.to_string(m.data.data.copy())) }
         _ => { say(String.from("no reply")) }

@@ -9,7 +9,7 @@ import std.encoding
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http

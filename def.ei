@@ -23,7 +23,7 @@
 
 import core.sys
 import std.bytes
-import std.serial
+import std.serialization
 import std.strings
 import std.sync
 import std.time
@@ -131,7 +131,7 @@ pub type Codec[T] = {
     jdec: fn(List[u8]) -> Result[T, String],
 }
 
-fn text_of(e: serial.Error) -> String { String.from_bytes(serial.error_text(e)).unwrap_or(String.from("a message error")) }
+fn text_of(e: serialization.Error) -> String { String.from_bytes(serialization.error_text(e)).unwrap_or(String.from("a message error")) }
 
 fn replace_all(b: List[u8], what: List[u8], with_: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
@@ -161,7 +161,7 @@ fn strip_unknown(b: List[u8]) -> List[u8] {
 }
 
 /// The codec of generated message type T, named `msg` (`pkg.Message`) in `reg`.
-pub fn codec[T: serial.Serialize + serial.Deserialize](reg: proto.Registry, msg: str) -> Codec[T] {
+pub fn codec[T: serialization.Serialize + serialization.Deserialize](reg: proto.Registry, msg: str) -> Codec[T] {
     let name = String.from(msg)
     let n1 = name.copy()
     let n2 = name.copy()

@@ -8,7 +8,7 @@
 
 import core.sys
 import std.net
-import std.serial
+import std.serialization
 import std.time
 import json
 import http
@@ -36,17 +36,17 @@ impl Remote {
     /// Calls `method` with `params` encoded as JSON (a record: named parameters), and decodes
     /// the result as an `R`. A server's error comes back as it is; a failure to reach it is
     /// `TRANSPORT_ERROR`, a result that isn't an `R` is `INTERNAL_ERROR`.
-    fn call[P: serial.Serialize, R: serial.Deserialize](self, method: str, params: P) -> Result[R, jsonrpc.Error] uses net, io, clock {
+    fn call[P: serialization.Serialize, R: serialization.Deserialize](self, method: str, params: P) -> Result[R, jsonrpc.Error] uses net, io, clock {
         let body = service.encoded(params)?
         self.send(method, body)
     }
 
     /// `call` for a method without parameters.
-    fn call_none[R: serial.Deserialize](self, method: str) -> Result[R, jsonrpc.Error] uses net, io, clock {
+    fn call_none[R: serialization.Deserialize](self, method: str) -> Result[R, jsonrpc.Error] uses net, io, clock {
         self.send(method, List.new())
     }
 
-    fn send[R: serial.Deserialize](self, method: str, params: List[u8]) -> Result[R, jsonrpc.Error] uses net, io, clock {
+    fn send[R: serialization.Deserialize](self, method: str, params: List[u8]) -> Result[R, jsonrpc.Error] uses net, io, clock {
         let dl = time.after_ms(self.timeout_ms)
         let mut req = http.request("POST", self.target.copy())
         req.set_header("Content-Type", sys.lit("application/json"))
@@ -69,7 +69,7 @@ impl Remote {
             rpcclient.Value(d, node) => {
                 match R.deserialize(json.deserializer(d, node)) {
                     Ok(v) => Ok(v)
-                    Err(e) => Err(jsonrpc.error_data(jsonrpc.INTERNAL_ERROR, sys.lit("Invalid result"), json.quote(serial.error_text(e))))
+                    Err(e) => Err(jsonrpc.error_data(jsonrpc.INTERNAL_ERROR, sys.lit("Invalid result"), json.quote(serialization.error_text(e))))
                 }
             }
         }

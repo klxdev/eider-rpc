@@ -1,6 +1,6 @@
 [package]
 name = "rpc"
-version = "0.8.0"
+version = "0.8.1"
 eider = "0.8"
 # `import rpc` and `import rpc.jsonrpc` are the same module
 entry = "jsonrpc.ei"

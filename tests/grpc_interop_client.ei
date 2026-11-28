@@ -6,7 +6,7 @@ import core.sys
 import std.bytes
 import std.env
 import std.io
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http
@@ -25,7 +25,7 @@ fn check(name: str, ok: bool) -> i32 uses io {
     if ok { 0 } else { 1 }
 }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 fn hello(n: String) -> pb.HelloRequest { pb.HelloRequest(n, empty()) }
 fn num(n: i64) -> pb.Num { pb.Num(n, empty()) }
 

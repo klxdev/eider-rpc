@@ -4,7 +4,7 @@ import core.sys
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.sync
 import std.task
 import std.time
@@ -25,7 +25,7 @@ fn cat(a: str, b: String) -> String {
     l
 }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn show(st: def.Status) -> String {
     let mut l = def.code_name(st.code)

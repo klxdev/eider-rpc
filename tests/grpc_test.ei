@@ -7,7 +7,7 @@ import std.bytes
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http
@@ -29,7 +29,7 @@ fn cat(a: str, b: String) -> String {
     l
 }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn hello(n: str) -> pb.HelloRequest { pb.HelloRequest(String.from(n), empty()) }
 

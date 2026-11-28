@@ -5,7 +5,7 @@ import core.sys
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http.h2
@@ -17,7 +17,7 @@ import rpc.tests.demo2.demo_grpc as stubs
 
 fn say(s: String) uses io { io.errln(s.bytes()) }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn main() uses net, io, clock, threads {
     let reg = demo.registry()

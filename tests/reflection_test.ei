@@ -6,7 +6,7 @@ import core.sys
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http.h2
@@ -21,7 +21,7 @@ import rpc.tests.demo.greeter as greeter
 
 fn say(s: String) uses io { io.errln(s.bytes()) }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn req(m: rp.ServerReflectionRequest_MessageRequest) -> rp.ServerReflectionRequest { rp.ServerReflectionRequest(String.from("h"), Some(m), empty()) }
 

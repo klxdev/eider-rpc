@@ -12,7 +12,7 @@ import std.bytes
 import std.fd
 import std.io
 import std.net
-import std.serial
+import std.serialization
 import std.task
 import std.time
 import http
@@ -27,7 +27,7 @@ import rpc.tests.demo.greeter as greeter
 
 fn say(s: String) uses io { io.errln(s.bytes()) }
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn hello(n: String) -> pb.HelloRequest { pb.HelloRequest(n, empty()) }
 

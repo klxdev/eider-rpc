@@ -19,7 +19,7 @@
 
 import core.sys
 import std.bytes
-import std.serial
+import std.serialization
 import std.sync
 import json
 import http
@@ -63,7 +63,7 @@ fn two_ints(p: jsonrpc.Params) -> Result[Two, jsonrpc.Error] {
         // `{"a": 1, "b": 2}`: the derived decoder (eider-json), which rejects other members
         return match Two.deserialize(json.deserializer(p.doc, p.node)) {
             Ok(t) => Ok(t)
-            Err(e) => Err(jsonrpc.invalid_params(serial.error_text(e)))
+            Err(e) => Err(jsonrpc.invalid_params(serialization.error_text(e)))
         }
     }
     p.at_most(2)?
@@ -71,7 +71,7 @@ fn two_ints(p: jsonrpc.Params) -> Result[Two, jsonrpc.Error] {
 }
 
 /// kv.stats's result, written by the derived encoder.
-@[derive(Serialize), serial(rename_all = "camelCase")]
+@[derive(Serialize), serialization(rename_all = "camelCase")]
 type Stats = { keys: u64, value_bytes: u64 }
 
 impl Store {

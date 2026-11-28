@@ -12,12 +12,12 @@
 //! something unknown is an `ErrorResponse` with code `NOT_FOUND`, not a failed call.
 
 import std.bytes
-import std.serial
+import std.serialization
 import proto
 import rpc.def
 import rpc.reflection_pb as pb
 
-fn empty() -> serial.Bytes { serial.Bytes(List.new()) }
+fn empty() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 fn find_file(descs: List[proto.FileDesc], name: String) -> Option[proto.FileDesc] {
     for d in descs {
@@ -36,9 +36,9 @@ fn file_defining(descs: List[proto.FileDesc], sym: String) -> Option[proto.FileD
 }
 
 /// The file and, after it, everything it imports (each once).
-fn with_imports(descs: List[proto.FileDesc], first: proto.FileDesc) -> List[serial.Bytes] {
+fn with_imports(descs: List[proto.FileDesc], first: proto.FileDesc) -> List[serialization.Bytes] {
     let mut seen: List[String] = List.new()
-    let mut out: List[serial.Bytes] = List.new()
+    let mut out: List[serialization.Bytes] = List.new()
     let mut todo: List[proto.FileDesc] = List.new()
     todo.push(first)
     let mut i: usize = 0
@@ -47,7 +47,7 @@ fn with_imports(descs: List[proto.FileDesc], first: proto.FileDesc) -> List[seri
         i += 1
         if seen.contains(d.name.copy()) { continue }
         seen.push(d.name.copy())
-        out.push(serial.Bytes(d.data.copy()))
+        out.push(serialization.Bytes(d.data.copy()))
         for dep in d.deps {
             match find_file(descs, dep) {
                 Some(x) => { todo.push(x) }

@@ -1,7 +1,7 @@
 //! The test service of tests/grpc_test.ei and tests/grpc_interop*: demo.Greeter, one method of each kind.
 
 import std.bytes
-import std.serial
+import std.serialization
 import std.time
 import rpc.def
 import rpc.tests.demo.demo as pb
@@ -14,7 +14,7 @@ fn cat(a: str, b: String) -> String {
 
 fn blank(b: String) -> pb.HelloReply { pb.HelloReply(b, serial_bytes()) }
 
-fn serial_bytes() -> serial.Bytes { serial.Bytes(List.new()) }
+fn serial_bytes() -> serialization.Bytes { serialization.Bytes(List.new()) }
 
 pub fn service() -> def.Service uses clock {
     let reg = pb.registry()
