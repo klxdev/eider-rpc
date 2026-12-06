@@ -15,10 +15,10 @@ uses = ["net", "io", "clock", "threads"]
 # /debug/profile (http/profiling)
 [deps.http]
 git = "https://github.com/klxdev/eider-http.git"
-version = "0.8.0"
+version = "0.8.3"
 uses = ["net", "io", "clock", "threads", "fs"]
 
 # reading results in the end-to-end test; pure
 [deps.json]
 git = "https://github.com/klxdev/eider-json.git"
-version = "0.8.0"
+version = "0.8.1"

@@ -1,6 +1,6 @@
 [package]
 name = "rpc"
-version = "0.8.1"
+version = "0.8.2"
 eider = "0.8"
 # `import rpc` and `import rpc.jsonrpc` are the same module
 entry = "jsonrpc.ei"
@@ -11,18 +11,18 @@ description = "JSON-RPC 2.0 over HTTP on eider-http: a dispatch table, typed met
 # docs/services.md, N14)
 [deps.http]
 git = "https://github.com/klxdev/eider-http.git"
-version = "0.8.0"
+version = "0.8.3"
 uses = ["net", "io", "clock", "threads", "fs"]
 
 # request and response bodies; pure, granted nothing
 [deps.json]
 git = "https://github.com/klxdev/eider-json.git"
-version = "0.8.0"
+version = "0.8.1"
 
 # protobuf messages for gRPC and Connect (rpc/def, rpc/grpc, rpc/connect); pure, granted nothing
 [deps.proto]
 git = "https://github.com/klxdev/eider-proto.git"
-version = "0.8.0"
+version = "0.8.1"
 
 # gzip for compressed gRPC messages (rpc/grpc); granted what eider-http grants it (eider-pkg grants per package)
 [deps.compression]
