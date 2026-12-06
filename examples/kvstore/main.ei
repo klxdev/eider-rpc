@@ -4,92 +4,98 @@
 //   curl -s localhost:8080/rpc -H 'Content-Type: application/json' \
 //        -d '{"jsonrpc":"2.0","method":"kv.put","params":["a","1"],"id":1}'
 //
-// SIGTERM or SIGINT (Ctrl-C) shuts it down gracefully: requests in flight finish, idle
-// connections close, then it prints what it served. Plain HTTP only: put it behind a
-// TLS-terminating proxy to expose it (eider-http's docs/services.md "Security posture").
+// Its settings are one record, read by std/config from the defaults below, the environment
+// (KVSTORE_PORT, KVSTORE_LOG, KVSTORE_PROFILING) and the flags (--port, --log, --profiling); a
+// port given as a bare word is accepted too. What it does is logged as JSON lines on stderr
+// (eider-logging). SIGTERM or SIGINT (Ctrl-C) shuts it down gracefully (std/service): requests
+// in flight finish, idle connections close, then it logs what it served. Plain HTTP only: put it
+// behind a TLS-terminating proxy to expose it (eider-http's docs/services.md "Security posture").
 
 import core.sys
 import std.bytes
+import std.config
 import std.env
-import std.fd
 import std.io
 import std.net
-import std.signal
+import std.service
 import std.task
-import std.time
 import http.server
 import http.profiling
+import logging
 import kvstore.kv
 
-fn port_arg() -> i32 uses io {
-    let a = env.args()
-    if a.len() < 2 { return 8080 }
-    match bytes.parse_u64(a[1]) {
-        Some(p) => {
-            if p > 65535 {
-                io.errln(sys.lit("kvstore: the port is 0 to 65535"))
-                env.exit(2)
-            }
-            p as i32
-        }
-        None => {
-            io.errln(sys.lit("usage: kvstore [port]"))
-            env.exit(2)
-            0
+/// The service's settings: each field is the key of its name.
+type Settings = {
+    /// the TCP port on 127.0.0.1; 0 is any free port
+    @[config(default = "8080")] port: i64,
+    /// the lowest level logged: debug, info, warn, error or off
+    @[config(default = "info")] log: String,
+    /// the profiler's endpoints (a binary built with --profile; eider-lang's docs/runtime.md)
+    profiling: bool,
+}
+
+/// The settings from the environment and `args`, or a message for the user.
+fn settings(args: List[List[u8]]) -> Result[Settings, String] uses io {
+    let c = config.schema[Settings](config.new()).env("KVSTORE")?.flags(args)?
+    let mut s: Settings = config.read[Settings](c)?
+    let words = c.rest()
+    if words.len() > 1 { return Err(String.from("usage: kvstore [port] [--port N] [--log LEVEL] [--profiling]")) }
+    if words.len() == 1 {
+        match bytes.parse_u64(words[0].bytes()) {
+            Some(p) => { s.port = p as i64 }
+            None => { return Err(String.from("the port is a number")) }
         }
     }
+    if s.port < 0 || s.port > 65535 { return Err(String.from("the port is 0 to 65535")) }
+    if logging.parse_level(s.log).is_none() { return Err(String.from("log is debug, info, warn, error or off")) }
+    Ok(s)
 }
 
 fn main() uses io, fs, net, clock, threads {
-    let srv = match server.listen(net.ipv4(127, 0, 0, 1, port_arg()), server.config()) {
-        Ok(s) => s
+    let s = match settings(env.args()) {
+        Ok(v) => v
         Err(e) => {
-            io.errln(e.bytes())
-            env.exit(1)
+            io.errln(bytes.concat(sys.lit("kvstore: "), e.bytes()))
+            env.exit(service.EX_USAGE)
             return
         }
     }
+    let log = logging.new(logging.parse_level(s.log).unwrap_or(logging.Info)).with(logging.fields().text("service", String.from("kvstore")))
+    let srv = match server.listen(net.ipv4(127, 0, 0, 1, s.port as i32), server.config()) {
+        Ok(l) => l
+        Err(e) => {
+            log.error("cannot listen", logging.fields().error(e))
+            env.exit(service.EX_UNAVAILABLE)
+            return
+        }
+    }
+    // stdout carries the one line a script waits for; the log goes to stderr
     let mut l = sys.lit("kvstore: listening on http://")
     bytes.append(inout l, net.text(srv.addr()))
     io.outln(l)
+    log.info("listening", logging.fields().text("addr", String.from_bytes(net.text(srv.addr())).unwrap_or(String.from("?"))).flag("profiling", s.profiling))
 
-    // TERM and INT arrive on the signal pipe; a thread waits for one and cancels the server
+    // TERM or INT cancels the root token; the server drains and `serve` returns
     let tok = task.root()
-    signal.watch(signal.TERM).unwrap()
-    signal.watch(signal.INT).unwrap()
-    let sig_fd = signal.events_fd().unwrap()
-    let t = tok
-    let waiter = spawn(|| -> i32 {
-        let mut going = true
-        while going {
-            match fd.wait_ready(sig_fd, fd.READY_READ, t.deadline()) {
-                Ok(true) => {
-                    if signal.pending().unwrap_or(List.new()).len() > 0 { going = false }
-                }
-                Ok(false) => { going = false }
-                Err(e) => { going = false }
-            }
+    let watcher = match service.cancel_on_term(tok) {
+        Ok(w) => w
+        Err(e) => {
+            log.error("cannot watch signals", logging.fields().error(e))
+            env.exit(service.EX_SOFTWARE)
+            return
         }
-        t.cancel()
-        0
-    })
-
-    // the profiler's endpoints, only on request (a binary built with --profile; eider-lang's docs/runtime.md)
+    }
     let mut prof = profiling.options()
-    match env.get(sys.lit("KVSTORE_PROFILING")) {
-        Some(v) => { prof.enabled = bytes.eq(v, sys.lit("1")) }
-        None => {}
-    }
+    prof.enabled = s.profiling
+    let mut code = service.EX_OK
     match srv.serve(kv.app_with(kv.store(), prof), tok) {
-        Ok(st) => {
-            let mut m = String.from("kvstore: stopped after ")
-            m.append(String.from_int(st.requests))
-            m.push_str(" requests on ")
-            m.append(String.from_int(st.connections))
-            m.push_str(" connections")
-            print(m)
+        Ok(st) => log.info("stopped", logging.fields().int("requests", st.requests).int("connections", st.connections))
+        Err(e) => {
+            log.error("the server failed", logging.fields().error(e))
+            code = service.EX_SOFTWARE
         }
-        Err(e) => io.errln(e.bytes())
     }
-    let z = waiter.join()
+    tok.cancel()
+    let sig = watcher.join()
+    if code != service.EX_OK { env.exit(code) }
 }

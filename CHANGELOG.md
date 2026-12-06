@@ -3,6 +3,10 @@
 eider-rpc's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## Unreleased (0.9.0)
+
+- **examples/kvstore is a full service `main` (eider-lang#152).** Its settings are a record read by `std/config` (`config.schema`/`config.read`: `KVSTORE_PORT`, `KVSTORE_LOG`, `KVSTORE_PROFILING`, or `--port`, `--log`, `--profiling`; a bare port still works), it logs JSON lines with eider-logging, and it drains on SIGTERM/SIGINT through `std/service` (`cancel_on_term`) with `sysexits` codes. `KVSTORE_PROFILING` is now `true`/`false` (it was `1`). docs/guide.md section 6 shows the pattern.
+
 ## 0.8.2
 
 Needs eider-http 0.8.3, eider-json 0.8.1 and eider-proto 0.8.1. The 0.8.0 releases of those name `std/serial`, which Eider 0.8.1 removed, so a program that got them only through eider-rpc 0.8.1 did not build on Eider 0.8.1 or later. No source changes.

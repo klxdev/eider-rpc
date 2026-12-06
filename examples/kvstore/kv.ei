@@ -160,7 +160,7 @@ pub fn app(s: Store) -> http.Handler {
 }
 
 /// `app` plus the profiler's /debug/profile and /debug/heap when `o` enables them (main.ei:
-/// KVSTORE_PROFILING=1).
+/// KVSTORE_PROFILING=true).
 pub fn app_with(s: Store, o: profiling.Options) -> http.Handler uses fs, io, clock {
     let mut r = routes(s)
     profiling.label_routes(inout r)

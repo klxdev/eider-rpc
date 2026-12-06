@@ -223,33 +223,35 @@ $ curl -s localhost:8080/rpc -H 'Content-Type: application/json' -d '{"jsonrpc":
 Batches (a JSON array of calls) and notifications (calls without an `id`, never answered)
 work as the specification says.
 
-### 6. Shutting down on a signal
+### 6. Settings, logs and shutting down on a signal
 
-To stop cleanly on SIGTERM or Ctrl-C, watch the signals and cancel the token from a
-thread. This is the code from `examples/kvstore/main.ei`:
+`examples/kvstore/main.ei` is the shape of a service's `main`. Its settings are one record that
+`std/config` fills from the fields' defaults, the environment and the flags:
+
+```eider,ignore
+type Settings = {
+    @[config(default = "8080")] port: i64,
+    @[config(default = "info")] log: String,
+    profiling: bool,
+}
+
+    let c = config.schema[Settings](config.new()).env("KVSTORE")?.flags(args)?
+    let s: Settings = config.read[Settings](c)?
+```
+
+So `KVSTORE_PORT=9000`, `--port 9000` and `--log debug` all work, and a flag that names no field
+is an error. What the service does is logged as JSON lines on stderr with eider-logging
+(`log.info("listening", logging.fields().text("addr", a))`).
+
+To stop cleanly on SIGTERM or Ctrl-C, `std/service` starts a thread that cancels the server's
+token when the signal arrives; `serve` then finishes the requests in flight and returns:
 
 ```eider,ignore
     let tok = task.root()
-    signal.watch(signal.TERM).unwrap()
-    signal.watch(signal.INT).unwrap()
-    let sig_fd = signal.events_fd().unwrap()
-    let t = tok
-    let waiter = spawn(|| -> i32 {
-        let mut going = true
-        while going {
-            match fd.wait_ready(sig_fd, fd.READY_READ, t.deadline()) {
-                Ok(true) => {
-                    if signal.pending().unwrap_or(List.new()).len() > 0 { going = false }
-                }
-                Ok(false) => { going = false }
-                Err(e) => { going = false }
-            }
-        }
-        t.cancel()
-        0
-    })
+    let watcher = service.cancel_on_term(tok)?
     // ... srv.serve(handler, tok) as above, then:
-    let z = waiter.join()
+    tok.cancel()
+    let sig = watcher.join()
 ```
 
 ### 7. An end-to-end test
