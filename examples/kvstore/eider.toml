@@ -22,3 +22,9 @@ uses = ["net", "io", "clock", "threads", "fs"]
 [deps.json]
 git = "https://github.com/klxdev/eider-json.git"
 version = "0.8.0"
+
+# the service's log records (main.ei); it writes with io and clock
+[deps.logging]
+git = "https://github.com/klxdev/eider-logging.git"
+version = "0.8.0"
+uses = ["io", "clock"]
