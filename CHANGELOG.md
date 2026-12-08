@@ -3,6 +3,10 @@
 eider-rpc's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## Unreleased (0.10.0)
+
+- **`service.mount_trait`: a service trait is mounted without a registration (eider-lang#154).** `service.mount_trait(inout table, "billing", svc)` with `svc: dyn Billing` reads the trait's methods by comptime reflection (`methods(dyn Billing)`, new in Eider 0.10) and registers each as `<prefix>.<name>`: a method without parameters as `add_none`, one with a record parameter as `add_json`. `impl service.Service` and `service.mount` stay for methods of other shapes. The client stub is still written by hand (reflection calls methods, it does not declare a type that implements a trait).
+
 ## 0.9.0
 
 - **examples/kvstore is a full service `main` (eider-lang#152).** Its settings are a record read by `std/config` (`config.schema`/`config.read`: `KVSTORE_PORT`, `KVSTORE_LOG`, `KVSTORE_PROFILING`, or `--port`, `--log`, `--profiling`; a bare port still works), it logs JSON lines with eider-logging, and it drains on SIGTERM/SIGINT through `std/service` (`cancel_on_term`) with `sysexits` codes. `KVSTORE_PROFILING` is now `true`/`false` (it was `1`). docs/guide.md section 6 shows the pattern.

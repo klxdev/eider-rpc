@@ -14,23 +14,23 @@
 //!     }
 //!
 //!     impl Billing for Ledger { ... }                     // the server's implementation
-//!     impl service.Service for Ledger {                   // its registration, one line a method
-//!         fn register(self, inout r: service.Registry) {
-//!             r.add_json("charge", |q: Charge| self.charge(q))
-//!             r.add_json("refund", |q: Refund| self.refund(q))
-//!         }
-//!     }
+//!     let svc: dyn Billing = ledger
+//!     service.mount_trait(inout table, "billing", svc)    // methods billing.charge, billing.refund
+//!
 //!     impl Billing for BillingClient { ... }              // a stub: `self.remote.call("billing.charge", req)`
 //!                                                          // (`rpc/remote`, the typed client, is a module of its own)
 //!
-//!     service.mount(inout table, "billing", ledger)       // methods billing.charge, billing.refund
+//! `mount_trait` reads the trait's methods by comptime reflection (`methods(dyn Billing)`, Eider
+//! 0.10), so no registration is written and a method added to the trait is served. Each method
+//! takes no parameter or one record and returns `Result[R, jsonrpc.Error]`. A service whose
+//! methods need other shapes (a `List[i64]` as `params`, names that differ from the trait's)
+//! registers them by hand instead: `impl service.Service` with one `r.add_json("charge", |q:
+//! Charge| self.charge(q))` a method, mounted with `service.mount`.
 //!
-//! The registration and the stub are written by hand: eider 0.4.0's reflection covers the fields
-//! and variants of a type, not the methods of a trait or the parameters of a function, so a
-//! library can't enumerate `Billing` (eider-lang#154, "Function and trait reflection"). Everything else is derived: parameter and result conversion on both
-//! sides, positional parameters mapped onto a record's fields, the method name prefix, error
-//! mapping. When the language can enumerate a trait's methods, `register` and the stub are the
-//! only things that become generated.
+//! The client stub is still written by hand, one line a method: reflection reads methods and
+//! calls them, it does not declare a type that implements a trait. Everything else is derived:
+//! parameter and result conversion on both sides, positional parameters mapped onto a record's
+//! fields, the method name prefix, error mapping.
 //!
 //! Parameters: `add_json` takes a record `P`: the call's `params` as an object are `P`'s
 //! members, as an array they are `P`'s fields in order (skipped fields don't count), absent
@@ -59,6 +59,28 @@ pub fn mount[S: Service](inout t: jsonrpc.Table, prefix: str, svc: S) {
     if p.len() > 0 { p.push(46) }
     let mut r = Registry(t.copy(), p)
     svc.register(inout r)
+    t = r.t
+}
+
+/// Mounts every method of a service trait on `t`, with no registration written: `svc` is the
+/// service as its trait (`let s: dyn Billing = ledger`), and each method of the trait becomes
+/// `<prefix>.<name>`. A method with one parameter is registered as `add_json` does it (the
+/// parameter is a record), one without parameters as `add_none`; each returns
+/// `Result[R, jsonrpc.Error]`. The methods are read by reflection (`methods(dyn Billing)`), so a
+/// method added to the trait is served without another line.
+pub fn mount_trait[D](inout t: jsonrpc.Table, prefix: str, svc: D) {
+    let mut p = sys.lit(prefix)
+    if p.len() > 0 { p.push(46) }
+    let mut r = Registry(t.copy(), p)
+    comptime for m in methods(D) {
+        comptime if m.params == 0 {
+            r.add_none(m.name, || svc.[m]())
+        } else {
+            comptime for a in fields(m) {
+                r.add_json(m.name, |q: a.Type| svc.[m](q))
+            }
+        }
+    }
     t = r.t
 }
 

@@ -12,6 +12,12 @@
 {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params","data":"this method takes no parameters"},"id":10}
 {"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":11}
 (no response)
+-- the same trait mounted by reflection (service.mount_trait)
+{"jsonrpc":"2.0","result":{"id":41,"account":"acme","status":{"state":"Paid","receipt":41}},"id":1}
+{"jsonrpc":"2.0","result":{"id":41,"account":"?","status":{"state":"Refunded","receipt":41,"reason":"requested"}},"id":2}
+{"jsonrpc":"2.0","result":41,"id":3}
+{"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params","data":"missing field `account`"},"id":4}
+{"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":5}
 -- over loopback, through the client that implements Billing
 charge = {"id":3,"account":"globex","status":{"state":"Paid","receipt":3}}
 charge failed -32001 nothing to charge

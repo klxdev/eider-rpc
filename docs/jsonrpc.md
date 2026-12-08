@@ -103,13 +103,8 @@ trait Billing {
     fn count(self) -> Result[i64, jsonrpc.Error]
 }
 
-impl service.Service for Ledger {                       // the registration: one line a method
-    fn register(self, inout r: service.Registry) {
-        r.add_json("charge", |q: Charge| self.charge(q))
-        r.add_none("count", || self.count())
-    }
-}
-service.mount(inout table, "billing", ledger)            // billing.charge, billing.count
+let svc: dyn Billing = ledger
+service.mount_trait(inout table, "billing", svc)         // billing.charge, billing.count: every method of the trait
 
 impl Billing for BillingClient {                         // the stub: one line a method
     fn charge(self, req: Charge) -> Result[Receipt, jsonrpc.Error] uses net, io, clock { self.remote.call("billing.charge", req) }
@@ -130,9 +125,14 @@ that isn't an `R` is `-32603`. Because the client implements the trait too, code
 against `Billing` runs against a local `Ledger` or a remote one. tests/service_test.ei does
 both.
 
-**What is still by hand, and why.** The registration and the stub are written per method
-because eider 0.4.0's reflection goes over the fields and variants of a type, not the methods
-of a trait: a library cannot enumerate `Billing`. That is filed as eider-lang#154
-("Function and trait reflection"); when it exists, `register` and the stub are generated from
-the trait and nothing else here changes. **Connect** (HTTP + JSON, the second wire format
+**The registration is read from the trait.** `service.mount_trait` goes over the trait's
+methods by comptime reflection (`methods(dyn Billing)`, Eider 0.10): a method without parameters
+is registered as `add_none` does it, one with a record parameter as `add_json`, so a method
+added to the trait is served without another line. A method of another shape is registered by
+hand: `impl service.Service for Ledger { fn register(self, inout r: service.Registry) {
+r.add_json("charge", |q: Charge| self.charge(q)) ... } }` and `service.mount`. eider-openapi's
+`openrpc.document[dyn Billing](...)` describes the same trait as an OpenRPC document.
+
+**What is still by hand, and why.** The client stub, one line a method: reflection reads and
+calls methods, it does not declare a type that implements a trait. **Connect** (HTTP + JSON, the second wire format
 of eider-rpc#1) is not implemented.
