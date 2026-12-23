@@ -57,6 +57,8 @@ let call = grpc.bidi(ch, "/demo.Greeter/Chat", qc, rc, grpc.call_opts()).unwrap(
 
 With the generated client: `ctlg.control_client(ch, reg).info(req, opts)`; server-streaming methods return a `grpc.Call` to `recv` from, client-streaming and bidirectional ones a `grpc.Call` to `send` and `recv` on. A status is `Err(def.Status)`; headers and trailers of the response are `call.header_metadata()` and `call.trailer_metadata()`.
 
+A server may end a call before it has read the requests. A `send` after that sends nothing: it returns the call's status when that is an error, and `Ok` when the call succeeded. Either way `recv` still gives the messages the server sent and then the status.
+
 ### A channel that survives its connection
 
 `grpc.dial_channel(dial, authority)` makes the connection with `dial` (any function that returns an `h2.Client`) and makes a new one whenever the connection has ended, so a restarted server costs a call at most a retry. `channel.with_retry(attempts, initial, max)` repeats a unary call that failed `UNAVAILABLE` (doubling the wait, within the call's own timeout). `grpc.keepalive(channel, interval, timeout)` pings the connection and closes it when a ping is not answered, so a silent peer is noticed. `channel.close()` ends the connection.

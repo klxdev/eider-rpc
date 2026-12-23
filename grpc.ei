@@ -589,7 +589,7 @@ impl CallOpts {
 /// A call in progress, as bytes. What a response head and trailers say about the status is read once and kept.
 type Raw = { st: h2.Stream, rd: sync.Lock[Reader], dl: time.Deadline, state: sync.Lock[Seen], gz: bool }
 
-type Seen = { head: bool, final: Option[def.Status], head_md: List[http.Header], trailer_md: List[http.Header] }
+type Seen = { closed: bool, head: bool, final: Option[def.Status], head_md: List[http.Header], trailer_md: List[http.Header] }
 
 fn start(ch: Channel, method: str, o: CallOpts) -> Result[Raw, def.Status] uses io, clock {
     let mut dl = time.never()
@@ -615,7 +615,7 @@ fn start(ch: Channel, method: str, o: CallOpts) -> Result[Raw, def.Status] uses 
     match conn.open(hs, false, dl) {
         Ok(st) => {
             let rd = sync.lock(Reader(st, List.new(), ch.max_recv, false, false))
-            Ok(Raw(st, rd, dl, sync.lock(Seen(false, None, List.new(), List.new())), o.compress))
+            Ok(Raw(st, rd, dl, sync.lock(Seen(false, false, None, List.new(), List.new())), o.compress))
         }
         Err(e) => Err(from_h2(e))
     }
@@ -644,14 +644,40 @@ fn status_in(hs: List[http.Header]) -> Option[def.Status] {
 }
 
 impl Raw {
-    fn send(self, msg: List[u8]) -> Result[(), def.Status] uses io, clock {
+    /// Sends one message. `Ok(false)`: not sent, because the server has already ended the call. A server may do that without
+    /// reading the requests (an unknown method, a refused call): it sends its status and stops the request with RST_STREAM
+    /// NO_ERROR (RFC 9113 section 8.1), which can arrive before the first message goes out. That is no failure of the call:
+    /// the whole answer is here and `recv` gives it.
+    fn offer(self, msg: List[u8]) -> Result[bool, def.Status] uses io, clock {
         match self.st.send(frame_with(msg, self.gz), false, self.dl) {
-            Ok(z) => Ok(())
-            Err(e) => Err(from_h2(e))
+            Ok(z) => Ok(true)
+            Err(e) => {
+                // closed for sending, and not by close_send: h2 does that only once the server's side is complete
+                if e.kind == h2.ERR_STATE && e.code == h2frame.STREAM_CLOSED && !self.state.get().closed { return Ok(false) }
+                Err(from_h2(e))
+            }
         }
     }
 
+    fn send(self, msg: List[u8]) -> Result[(), def.Status] uses io, clock {
+        if self.offer(msg)? { return Ok(()) }
+        // the server's status; the messages it sent before it are still there for `recv`
+        self.head()?
+        let st = match self.state.get().final {
+            Some(x) => x
+            None => {
+                match status_in(self.st.trailers().unwrap_or(List.new())) {
+                    Some(x) => x
+                    None => def.status(def.UNKNOWN, "the call ended without a grpc-status")
+                }
+            }
+        }
+        if st.code == def.OK { return Ok(()) }
+        Err(st)
+    }
+
     fn close_send(self) -> Result[(), def.Status] uses io, clock {
+        self.state.modify(|inout s: Seen| -> () { s.closed = true })
         match self.st.finish() {
             Ok(z) => Ok(())
             Err(e) => Err(from_h2(e))
@@ -758,11 +784,24 @@ impl Raw {
 pub type Call[Q, R] = { raw: Raw, qc: def.Codec[Q], rc: def.Codec[R] }
 
 impl[Q, R] Call[Q, R] {
-    /// Sends a request message.
+    /// Sends a request message. When the server has already ended the call the message is dropped: the result is the call's
+    /// status if that is an error, else `Ok`, and `recv` gives what the server answered.
     fn send(self, q: Q) -> Result[(), def.Status] uses io, clock {
         let e = self.qc.enc
         match e(q) {
             Ok(b) => self.raw.send(b)
+            Err(why) => Err(def.status_text(def.INTERNAL, why))
+        }
+    }
+
+    /// Sends the only request; a call the server has already ended is not an error here, the caller reads the answer next.
+    fn send_only(self, q: Q) -> Result[(), def.Status] uses io, clock {
+        let e = self.qc.enc
+        match e(q) {
+            Ok(b) => {
+                let sent = self.raw.offer(b)?
+                Ok(())
+            }
             Err(why) => Err(def.status_text(def.INTERNAL, why))
         }
     }
@@ -853,14 +892,14 @@ pub fn unary[Q, R](ch: Channel, method: str, qc: def.Codec[Q], rc: def.Codec[R],
 }
 
 fn unary_on[Q, R](call: Call[Q, R], req: Q) -> Result[R, def.Status] uses io, clock {
-    call.send(req)?
+    call.send_only(req)?
     call.close_and_recv()
 }
 
 /// A server-streaming call: one request, then `recv` until `Ok(None)`.
 pub fn server_stream[Q, R](ch: Channel, method: str, qc: def.Codec[Q], rc: def.Codec[R], req: Q, o: CallOpts) -> Result[Call[Q, R], def.Status] uses io, clock {
     let call = open_call(ch, method, qc, rc, o)?
-    match call.send(req) {
+    match call.send_only(req) {
         Ok(z) => {}
         Err(st) => {
             call.done()

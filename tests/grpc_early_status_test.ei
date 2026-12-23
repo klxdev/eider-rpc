@@ -1,0 +1,150 @@
+// A server that ends a call before the client has sent its request: the status (and the reply) it gave is the call's outcome,
+// whichever of the two is faster (eider-lang#278). The server resets the rest of the request with NO_ERROR (RFC 9113 section
+// 8.1); a slow encoder makes that arrive before the first message goes out, which otherwise needs a loaded machine.
+
+import core.sys
+import std.fd
+import std.io
+import std.net
+import std.serialization
+import std.task
+import std.time
+import http
+import http.h2
+import http.h2frame
+import http.transport
+import rpc.def
+import rpc.grpc
+import rpc.tests.demo.demo as pb
+import rpc.tests.demo.greeter as greeter
+
+fn say(s: String) uses io { io.outln(s.bytes()) }
+
+fn num(n: i64) -> pb.Num { pb.Num(n, serialization.Bytes(List.new())) }
+
+fn show(what: str, st: def.Status) uses io {
+    let code = def.code_name(st.code)
+    say("{what}: {code}: {st.message}")
+}
+
+/// `c` with an encoder that takes a while (it is pure: it cannot sleep).
+fn slow(c: def.Codec[pb.Num]) -> def.Codec[pb.Num] {
+    let enc = c.enc
+    def.Codec(|n: pb.Num| -> Result[List[u8], String] {
+        let mut h: u64 = n.n as u64
+        for i in 0..30000000 { h = (h ^ (i as u64)) *% 1099511628211 }
+        // (h is used, so the loop stays)
+        if h == 1 { return Err(String.from("unlucky")) }
+        enc(n)
+    }, c.dec, c.jenc, c.jdec)
+}
+
+fn hd(n: str, v: str) -> http.Header { http.Header(n.bytes(), v.bytes()) }
+
+/// Answers without reading the request: two messages for /t/Two, one for the others, then the status in the path's name.
+fn early(nc: def.Codec[pb.Num]) -> h2.StreamHandler uses io, clock {
+    |s: h2.Stream| -> () {
+        let path = http.find_s(s.headers(time.never()).unwrap(), ":path").unwrap()
+        let enc = nc.enc
+        let a = s.send_headers(List[hd(":status", "200"), hd("content-type", "application/grpc")], false)
+        let b = s.send(grpc.frame(enc(num(7)).unwrap()), false, time.never())
+        if http.eq_s(path, "/t/Two") {
+            let c = s.send(grpc.frame(enc(num(8)).unwrap()), false, time.never())
+            let d = s.send_trailers(List[hd("grpc-status", "8"), hd("grpc-message", "that is all")])
+        } else {
+            let d = s.send_trailers(List[hd("grpc-status", "0")])
+        }
+        s.reset(h2frame.NO_ERROR)
+    }
+}
+
+/// A connection to a server that runs `h`, and the server's task (dropping a Task waits for it).
+fn client(h: h2.StreamHandler) -> (h2.Client, Task[i32]) uses net, io, clock, threads {
+    let p = net.pair(net.STREAM).unwrap()
+    let z1 = fd.set_nonblocking(p.r, true)
+    let z2 = fd.set_nonblocking(p.w, true)
+    let sw = h2.wire_of_transport(transport.plain(p.w))
+    let srv = spawn(|| -> i32 {
+        let z = h2.serve(sw, h2.options(), h)
+        0
+    })
+    (h2.connect(h2.wire_of_transport(transport.plain(p.r)), h2.options()).unwrap(), srv)
+}
+
+fn drain(what: str, call: grpc.Call[pb.Num, pb.Num]) uses io, clock {
+    while true {
+        match call.recv() {
+            Ok(Some(m)) => { say("{what}: message {m.n}") }
+            Ok(None) => {
+                say("{what}: ended ok")
+                break
+            }
+            Err(st) => {
+                show(what, st)
+                break
+            }
+        }
+    }
+}
+
+fn main() uses net, io, clock, threads {
+    let nc = def.codec[pb.Num](pb.registry(), "demo.Num")
+    let o = grpc.call_opts().with_timeout(time.seconds(60))
+    let (c, srv) = client(grpc.handler(List[greeter.service()]))
+    let ch = grpc.channel(c, "test")
+
+    // an unknown method
+    match grpc.unary(ch, "/demo.Greeter/Nope", slow(nc), nc, num(1), o) {
+        Ok(r) => { say(String.from("unexpected success")) }
+        Err(st) => { show("unary", st) }
+    }
+    let s1 = grpc.server_stream(ch, "/demo.Greeter/Nope", slow(nc), nc, num(1), o).unwrap()
+    drain("server stream", s1)
+    s1.done()
+    let b1 = grpc.bidi(ch, "/demo.Greeter/Nope", slow(nc), nc, o).unwrap()
+    match b1.send(num(1)) {
+        Ok(z) => { say(String.from("sent")) }
+        Err(st) => { show("send", st) }
+    }
+    drain("bidi", b1)
+    b1.done()
+
+    // a server that answers before it has read anything
+    let (ec, esrv) = client(early(nc))
+    let eh = grpc.channel(ec, "test")
+    match grpc.unary(eh, "/t/One", slow(nc), nc, num(1), o) {
+        Ok(r) => { say("early unary: {r.n}") }
+        Err(st) => { show("early unary", st) }
+    }
+    let c1 = grpc.client_stream(eh, "/t/One", slow(nc), nc, o).unwrap()
+    let r1 = c1.send(num(1))
+    let r2 = c1.send(num(2))
+    let ok = r1.is_ok() && r2.is_ok()
+    say("early client stream: sends ok {ok}")
+    match c1.close_and_recv() {
+        Ok(r) => { say("early client stream: {r.n}") }
+        Err(st) => { show("early client stream", st) }
+    }
+    // the client's own close is still a mistake to send after
+    match c1.send(num(3)) {
+        Ok(z) => { say(String.from("sent after close_send")) }
+        Err(st) => { show("send after close_send", st) }
+    }
+    c1.done()
+    let s2 = grpc.server_stream(eh, "/t/Two", slow(nc), nc, num(1), o).unwrap()
+    drain("early server stream", s2)
+    s2.done()
+    // the messages are still there after a send that says how the call ended
+    let b2 = grpc.bidi(eh, "/t/Two", slow(nc), nc, o).unwrap()
+    match b2.send(num(1)) {
+        Ok(z) => { say(String.from("sent")) }
+        Err(st) => { show("early send", st) }
+    }
+    drain("early bidi", b2)
+    b2.done()
+    c.close()
+    ec.close()
+    let z1 = srv.join()
+    let z2 = esrv.join()
+    say(String.from("done"))
+}

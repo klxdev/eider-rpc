@@ -1,0 +1,16 @@
+unary: UNIMPLEMENTED: unknown service or method
+server stream: UNIMPLEMENTED: unknown service or method
+send: UNIMPLEMENTED: unknown service or method
+bidi: UNIMPLEMENTED: unknown service or method
+early unary: 7
+early client stream: sends ok true
+early client stream: 7
+send after close_send: INTERNAL: the stream is closed for sending
+early server stream: message 7
+early server stream: message 8
+early server stream: RESOURCE_EXHAUSTED: that is all
+early send: RESOURCE_EXHAUSTED: that is all
+early bidi: message 7
+early bidi: message 8
+early bidi: RESOURCE_EXHAUSTED: that is all
+done

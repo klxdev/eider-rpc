@@ -3,6 +3,10 @@
 eider-rpc's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## Unreleased
+
+- **gRPC client: a call that the server ends before the request is sent gives the server's status (eider-lang#278).** A server may answer without reading the request (an unknown method, a refused call): it sends the status and stops the request with RST_STREAM NO_ERROR (RFC 9113 section 8.1). When that arrived before the client's first message, the call failed with `INTERNAL: the stream is closed for sending` instead of, say, `UNIMPLEMENTED`; it depended on timing, so it showed on a loaded machine. `unary` and `server_stream` now go on to read the answer. `Call.send` on a call the server has ended returns the call's status when that is an error, and `Ok` when the server ended it with OK (the message is dropped; `recv` and `close_and_recv` give the reply). Sending after `close_send` is an error as before.
+
 ## 0.10.0
 
 - **`service.mount_trait`: a service trait is mounted without a registration (eider-lang#154).** `service.mount_trait(inout table, "billing", svc)` with `svc: dyn Billing` reads the trait's methods by comptime reflection (`methods(dyn Billing)`, new in Eider 0.10) and registers each as `<prefix>.<name>`: a method without parameters as `add_none`, one with a record parameter as `add_json`. `impl service.Service` and `service.mount` stay for methods of other shapes. The client stub is still written by hand (reflection calls methods, it does not declare a type that implements a trait).
