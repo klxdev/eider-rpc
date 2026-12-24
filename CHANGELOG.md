@@ -3,9 +3,10 @@
 eider-rpc's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
-## Unreleased
+## 0.10.1
 
 - **gRPC client: a call that the server ends before the request is sent gives the server's status (eider-lang#278).** A server may answer without reading the request (an unknown method, a refused call): it sends the status and stops the request with RST_STREAM NO_ERROR (RFC 9113 section 8.1). When that arrived before the client's first message, the call failed with `INTERNAL: the stream is closed for sending` instead of, say, `UNIMPLEMENTED`; it depended on timing, so it showed on a loaded machine. `unary` and `server_stream` now go on to read the answer. `Call.send` on a call the server has ended returns the call's status when that is an error, and `Ok` when the server ended it with OK (the message is dropped; `recv` and `close_and_recv` give the reply). Sending after `close_send` is an error as before.
+- Needs eider-http 0.10.2, whose HTTP/2 client no longer hangs when it is dropped without `close()` and also keeps an early answer.
 
 ## 0.10.0
 
